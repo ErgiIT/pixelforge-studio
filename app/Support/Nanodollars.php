@@ -33,6 +33,24 @@ final class Nanodollars
     }
 
     /**
+     * For Inertia props. The frontend only shows these strings; it never calculates with them.
+     *
+     * @return array{nano: string, formatted: string, exact: string}|null
+     */
+    public static function forDisplay(?int $nano): ?array
+    {
+        if ($nano === null) {
+            return null;
+        }
+
+        return [
+            'nano' => (string) $nano,
+            'formatted' => self::format($nano),
+            'exact' => '$'.self::toUsd($nano),
+        ];
+    }
+
+    /**
      * 46125000 -> "$0.046125". At least 2 decimals, at most 9, trailing zeros trimmed.
      */
     public static function format(int $nano): string

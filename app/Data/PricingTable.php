@@ -20,8 +20,8 @@ final readonly class PricingTable
         public int $charactersPerTextToken,
         public string $textTokenVariance,
         public int $tokensPerReferenceImage,
-        private array $output,
-        private array $reasoning,
+        public array $output,
+        public array $reasoning,
     ) {}
 
     /**
