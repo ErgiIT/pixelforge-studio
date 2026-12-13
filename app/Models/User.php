@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\GenerationStatus;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -47,6 +48,19 @@ class User extends Authenticatable
             'password' => 'hashed',
             'balance_nano' => 'integer',
         ];
+    }
+
+    /**
+     * Balance minus the most that unfinished generations could still cost.
+     * Never stored: when a generation finishes or fails, its reservation disappears by itself.
+     */
+    public function availableBalanceNano(): int
+    {
+        $reserved = (int) $this->generations()
+            ->whereIn('status', GenerationStatus::unfinished())
+            ->sum('max_nano');
+
+        return $this->balance_nano - $reserved;
     }
 
     /**

@@ -2,9 +2,11 @@
 
 namespace App\Services\Pixelforge;
 
+use App\Models\Generation;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -23,6 +25,41 @@ final class PixelforgeClient
     public function pricing(): array
     {
         return $this->request()->get('pricing')->throw()->json();
+    }
+
+    /**
+     * POST /v1/generations. Returns the raw response: the caller decides what each status means.
+     * The body is built only from stored fields, so a retry with the same Idempotency-Key
+     * sends identical parameters and gets the same generation back (never a 409).
+     *
+     * @throws ConnectionException on timeout or network failure.
+     */
+    public function createGeneration(Generation $generation): Response
+    {
+        $payload = [
+            'prompt' => $generation->prompt,
+            'size' => $generation->size->value,
+            'quality' => $generation->quality->value,
+            'metadata' => ['generation_id' => (string) $generation->id],
+        ];
+
+        if ($generation->reference_images !== []) {
+            $payload['reference_images'] = $generation->reference_images;
+        }
+
+        return $this->request()
+            ->withHeaders(['Idempotency-Key' => $generation->idempotency_key])
+            ->post('generations', $payload);
+    }
+
+    /**
+     * GET /v1/generations/{id}.
+     *
+     * @throws ConnectionException
+     */
+    public function getGeneration(string $providerId): Response
+    {
+        return $this->request()->get('generations/'.rawurlencode($providerId));
     }
 
     private function request(): PendingRequest
