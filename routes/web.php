@@ -4,11 +4,10 @@ use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\CreditController;
 use App\Http\Controllers\GenerationController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('Welcome');
-})->name('home');
+// The app is the Generate page; guests are sent on to the login page by its auth middleware.
+// Named "home" because the auth layouts link to it.
+Route::redirect('/', 'generate')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     // Kept as a name because the auth flows redirect to it.
