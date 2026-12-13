@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-vue-next';
 
 export interface Auth {
     user: User;
+    isAdmin: boolean;
 }
 
 export interface BreadcrumbItem {
@@ -40,3 +41,9 @@ export interface User {
 }
 
 export type BreadcrumbItemType = BreadcrumbItem;
+
+// Props shared on every page by HandleInertiaRequests::share(), so usePage().props is typed.
+declare module '@inertiajs/core' {
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+    interface PageProps extends SharedData {}
+}

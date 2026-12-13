@@ -21,7 +21,8 @@ const baseNavItems: NavItem[] = [
     },
 ];
 
-const isAdmin = computed(() => Boolean((usePage().props.auth as { isAdmin?: boolean }).isAdmin));
+const page = usePage();
+const isAdmin = computed(() => page.props.auth.isAdmin);
 
 const mainNavItems = computed<NavItem[]>(() =>
     isAdmin.value ? [...baseNavItems, { title: 'Admin report', href: '/admin/report', icon: ChartColumn }] : baseNavItems,
