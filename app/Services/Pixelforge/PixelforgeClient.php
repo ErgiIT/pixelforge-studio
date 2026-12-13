@@ -40,7 +40,12 @@ final class PixelforgeClient
             'prompt' => $generation->prompt,
             'size' => $generation->size->value,
             'quality' => $generation->quality->value,
-            'metadata' => ['generation_id' => (string) $generation->id],
+            'metadata' => [
+                'generation_id' => (string) $generation->id,
+                // Ids restart at 1 in every environment (local, staging, production) on the same
+                // Pixelforge account; the idempotency key is a UUID, so it tells them apart.
+                'idempotency_key' => $generation->idempotency_key,
+            ],
         ];
 
         if ($generation->reference_images !== []) {

@@ -83,9 +83,11 @@ Longer write-ups: [ADR 0001: money](docs/decisions/0001-money-in-nanodollars.md)
   - poll unfinished generations with no news for 60 s, 20 per run, stopping on 429. Each polled row
     goes to the back of the line, so rows Pixelforge never resolves take turns instead of blocking
     the rest. They are never auto-failed, because Pixelforge may still finish and bill them;
-  - find `submit_failed` generations from the last 24 h that Pixelforge did create, by
-    `metadata.generation_id` in `GET /v1/generations`. Never by resending the POST: if Pixelforge
-    never created it, that would create and bill it now;
+  - find `submit_failed` generations from the last 24 h that Pixelforge did create, in
+    `GET /v1/generations`. The list covers every API key on the account, and ids restart at 1 in each
+    environment, so a match needs both `metadata.generation_id` and `metadata.idempotency_key` (a UUID).
+    Up to 3 pages a run; the next run resumes from the saved cursor. Never by resending the POST: if
+    Pixelforge never created it, that would create and bill it now;
   - resubmit ones never sent after 5 minutes (safe thanks to the idempotency key; `ShouldBeUnique`
     prevents a second job while one is still retrying).
   One unreadable Pixelforge object is logged and skipped; it doesn't stop the run.

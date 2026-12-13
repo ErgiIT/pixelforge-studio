@@ -8,6 +8,7 @@ use App\Models\Generation;
 use App\Services\Pixelforge\PixelforgeClient;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -28,6 +29,8 @@ final class ReconcileGenerations
 
     /** Pages of 100 from GET /v1/generations per run, newest first. */
     public const MAX_LIST_PAGES = 3;
+
+    public const LIST_CURSOR_CACHE_KEY = 'reconcile:lost-submissions-cursor';
 
     public function __construct(
         private readonly PixelforgeClient $client,
@@ -114,7 +117,9 @@ final class ReconcileGenerations
         // Pixelforge creates it after we do, so nothing older than our oldest row can match.
         $oldest = $lost->min('created_at')->copy()->subMinute();
         $recovered = 0;
-        $cursor = null;
+        // Resume where the last run stopped: the list covers the whole account (up to 500 a day),
+        // so restarting at page 1 every minute would never reach a row deeper than 3 pages.
+        $cursor = Cache::pull(self::LIST_CURSOR_CACHE_KEY);
 
         for ($page = 0; $page < self::MAX_LIST_PAGES && $lost->isNotEmpty(); $page++) {
             try {
@@ -124,15 +129,22 @@ final class ReconcileGenerations
             }
 
             if (! $response->successful()) {
-                break;
+                break; // an expired cursor lands here too; next run starts again at page 1
             }
 
             $objects = (array) $response->json('data', []);
 
             foreach ($objects as $object) {
                 $id = (string) ($object['metadata']['generation_id'] ?? '');
+                $key = $object['metadata']['idempotency_key'] ?? null;
 
-                if ($lost->has($id) && $this->apply($lost->pull($id), $object)) {
+                // The list covers every API key on the account, so another environment can have
+                // the same generation_id. Only the idempotency key proves it is ours.
+                if (! $lost->has($id) || $key !== $lost[$id]->idempotency_key) {
+                    continue;
+                }
+
+                if ($this->apply($lost->pull($id), $object)) {
                     $recovered++;
                 }
             }
@@ -141,11 +153,17 @@ final class ReconcileGenerations
             $pastOldest = is_array($last) && isset($last['created_at'])
                 && Carbon::parse($last['created_at'])->lt($oldest);
 
-            if (! $response->json('has_more') || $pastOldest) {
-                break;
+            $next = $response->json('next_cursor');
+
+            if (! $response->json('has_more') || $pastOldest || ! is_string($next) || $next === '') {
+                break; // swept back to our oldest row: next run starts again at page 1
             }
 
-            $cursor = (string) $response->json('next_cursor');
+            $cursor = $next;
+
+            if ($page === self::MAX_LIST_PAGES - 1 && $lost->isNotEmpty()) {
+                Cache::put(self::LIST_CURSOR_CACHE_KEY, $cursor, now()->addMinutes(10));
+            }
         }
 
         return $recovered;

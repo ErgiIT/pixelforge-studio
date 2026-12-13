@@ -86,7 +86,7 @@ function pixelforgeObject(Generation $generation, array $overrides = []): array
         'size' => $generation->size->value,
         'quality' => $generation->quality->value,
         'reference_images' => $generation->reference_images,
-        'metadata' => ['generation_id' => (string) $generation->id],
+        'metadata' => ['generation_id' => (string) $generation->id, 'idempotency_key' => $generation->idempotency_key],
         'image_url' => null,
         'image_url_expires_at' => null,
         'usage' => null,

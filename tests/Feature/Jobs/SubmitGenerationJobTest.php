@@ -38,7 +38,10 @@ it('sends the idempotency key, metadata and stored parameters', function () {
 
     Http::assertSent(fn ($request) => $request->hasHeader('Idempotency-Key', $this->generation->idempotency_key)
         && $request->hasHeader('Authorization', 'Bearer pf_test_key')
-        && $request['metadata'] === ['generation_id' => (string) $this->generation->id]
+        && $request['metadata'] === [
+            'generation_id' => (string) $this->generation->id,
+            'idempotency_key' => $this->generation->idempotency_key, // unique across environments, unlike the id
+        ]
         && $request['prompt'] === $this->generation->prompt
         && $request['reference_images'] === ['https://example.com/a.png']);
 

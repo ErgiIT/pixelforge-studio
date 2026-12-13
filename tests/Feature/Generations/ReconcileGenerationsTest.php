@@ -188,3 +188,56 @@ it('is scheduled every minute with an overlap lock that expires after 5 minutes,
         ->and($event->withoutOverlapping)->toBeTrue()
         ->and($event->expiresAt)->toBe(5);
 });
+
+it('does not match another environment\'s generation that happens to have the same id', function () {
+    // Same Pixelforge account, so the list also shows local/staging generations; their ids start at 1 too.
+    $user = User::factory()->create(['balance_nano' => 1_000_000_000]);
+    $lost = lostSubmission(['user_id' => $user->id]);
+    Http::fake(['*/generations?*' => Http::response([
+        'object' => 'list',
+        'data' => [succeededObject($lost, [
+            'id' => 'gen_from_local',
+            'metadata' => ['generation_id' => (string) $lost->id, 'idempotency_key' => 'another-environments-uuid'],
+        ])],
+        'has_more' => false,
+        'next_cursor' => null,
+    ])]);
+
+    $this->artisan('generations:reconcile')->assertSuccessful();
+
+    expect($lost->fresh()->status)->toBe(GenerationStatus::Failed)
+        ->and($lost->fresh()->provider_id)->toBeNull()
+        ->and($user->refresh()->balance_nano)->toBe(1_000_000_000)
+        ->and(CreditTransaction::count())->toBe(0);
+});
+
+it('resumes from where it stopped, so a lost submission deeper than 3 pages is still found', function () {
+    $lost = lostSubmission();
+    $this->travel(1)->minutes(); // everything below was created after it
+    $others = Generation::factory()->count(4)->make();
+    $page = fn (int $n, bool $hasMore, array $data) => Http::response([
+        'object' => 'list', 'data' => $data, 'has_more' => $hasMore, 'next_cursor' => $hasMore ? 'p'.($n + 1) : null,
+    ]);
+    $filler = fn (int $n) => [pixelforgeObject($others[$n], [
+        'id' => 'gen_other_'.$n,
+        'metadata' => ['generation_id' => 'x'.$n, 'idempotency_key' => 'other-'.$n],
+        'created_at' => now()->toIso8601String(),
+    ])];
+    Http::fake(['*/generations?*' => function ($request) use ($page, $filler, $lost) {
+        parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+        return match ($query['cursor'] ?? 'p1') {
+            'p1' => $page(1, true, $filler(0)),
+            'p2' => $page(2, true, $filler(1)),
+            'p3' => $page(3, true, $filler(2)),
+            'p4' => $page(4, false, [succeededObject($lost, ['id' => 'gen_deep'])]),
+        };
+    }]);
+
+    $this->artisan('generations:reconcile')->assertSuccessful();
+    expect($lost->fresh()->status)->toBe(GenerationStatus::Failed); // 3 pages per run
+
+    $this->artisan('generations:reconcile')->assertSuccessful();
+    expect($lost->fresh()->status)->toBe(GenerationStatus::Succeeded)
+        ->and($lost->fresh()->provider_id)->toBe('gen_deep');
+});
