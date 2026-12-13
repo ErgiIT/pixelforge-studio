@@ -62,6 +62,19 @@ final class PixelforgeClient
         return $this->request()->get('generations/'.rawurlencode($providerId));
     }
 
+    /**
+     * GET /v1/usage for this API key only, by UTC completion day (max 92 days).
+     *
+     * @throws ConnectionException
+     */
+    public function usage(string $startDate, string $endDate): Response
+    {
+        return $this->request()->get('usage', [
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+        ]);
+    }
+
     private function request(): PendingRequest
     {
         $request = Http::baseUrl((string) config('services.pixelforge.base_url'))

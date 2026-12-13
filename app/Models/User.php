@@ -51,6 +51,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Operators listed in ADMIN_EMAILS (case-insensitive) can open the admin report.
+     */
+    public function isAdmin(): bool
+    {
+        $admins = array_map('strtolower', config('billing.admin_emails'));
+
+        return in_array(strtolower($this->email), $admins, true);
+    }
+
+    /**
      * Balance minus the most that unfinished generations could still cost.
      * Never stored: when a generation finishes or fails, its reservation disappears by itself.
      */

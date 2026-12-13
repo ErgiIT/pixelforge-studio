@@ -7,13 +7,16 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { characterCount, estimate, TOKEN_TYPES, type EstimatorConfig, type TokenType } from '@/lib/estimate';
 import { exactNano, formatNano, type Money } from '@/lib/money';
 import { type BreadcrumbItem } from '@/types';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { Plus, X } from 'lucide-vue-next';
-import { computed, nextTick } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 
 const props = defineProps<{
     estimator: EstimatorConfig | null;
+    balance: Money;
     available: Money;
+    reserved: Money;
+    creditPackages: number[];
     sizes: string[];
     qualities: string[];
     maxPromptLength: number;
@@ -34,6 +37,14 @@ const tokenLabels: Record<TokenType, string> = {
     output_tokens: 'Image output',
     reasoning_tokens: 'Reasoning',
 };
+
+// A fake purchase. Like a normal form POST: Laravel redirects back and the page props refresh.
+const buyingDollars = ref<number | null>(null);
+
+function buyCredits(dollars: number) {
+    buyingDollars.value = dollars;
+    router.post(route('credits.store'), { dollars }, { preserveScroll: true, preserveState: true, onFinish: () => (buyingDollars.value = null) });
+}
 
 const form = useForm({
     prompt: '',
@@ -176,6 +187,24 @@ function submit() {
                 <div class="rounded-xl border p-4">
                     <p class="text-sm text-muted-foreground">Available credit</p>
                     <p class="text-2xl font-semibold tabular-nums" :title="available.exact">{{ available.formatted }}</p>
+                    <p v-if="reserved.nano !== '0'" class="mt-1 text-xs text-muted-foreground">
+                        Balance <span :title="balance.exact">{{ balance.formatted }}</span
+                        >, of which <span :title="reserved.exact">{{ reserved.formatted }}</span> is held for unfinished generations.
+                    </p>
+                    <p class="mt-3 text-sm font-medium">Buy credits</p>
+                    <div class="mt-2 flex gap-2">
+                        <Button
+                            v-for="dollars in creditPackages"
+                            :key="dollars"
+                            variant="outline"
+                            size="sm"
+                            :disabled="buyingDollars !== null"
+                            @click="buyCredits(dollars)"
+                        >
+                            +${{ dollars }}
+                        </Button>
+                    </div>
+                    <p class="mt-2 text-xs text-muted-foreground">Demo only: no payment is taken.</p>
                 </div>
 
                 <div class="rounded-xl border p-4">

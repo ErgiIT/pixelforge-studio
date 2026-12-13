@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Credits\PurchaseCredits;
 use App\Actions\Generations\CreateGeneration;
 use App\Actions\Pricing\GetPricingTable;
 use App\Data\EstimatorConfig;
@@ -36,6 +37,9 @@ class GenerationController extends Controller
 
     public function create(Request $request, GetPricingTable $getPricingTable): Response
     {
+        $user = $request->user();
+        $available = $user->availableBalanceNano();
+
         try {
             $estimator = EstimatorConfig::fromPricing($getPricingTable->execute());
         } catch (ConnectionException|RequestException) {
@@ -44,7 +48,10 @@ class GenerationController extends Controller
 
         return Inertia::render('generations/Create', [
             'estimator' => $estimator,
-            'available' => Nanodollars::forDisplay($request->user()->availableBalanceNano()),
+            'balance' => Nanodollars::forDisplay($user->balance_nano),
+            'available' => Nanodollars::forDisplay($available),
+            'reserved' => Nanodollars::forDisplay($user->balance_nano - $available),
+            'creditPackages' => PurchaseCredits::PACKAGES_IN_DOLLARS,
             'sizes' => array_column(GenerationSize::cases(), 'value'),
             'qualities' => array_column(GenerationQuality::cases(), 'value'),
             'maxPromptLength' => StoreGenerationRequest::MAX_PROMPT_LENGTH,
