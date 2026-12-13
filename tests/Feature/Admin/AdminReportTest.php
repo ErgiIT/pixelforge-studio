@@ -41,14 +41,13 @@ function billed(User $user, string $completedAt, int $providerNano, int $chargeN
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-13 12:00:00', 'UTC'));
-    config(['billing.admin_emails' => ['Boss@Example.com']]);
-    $this->admin = User::factory()->create(['email' => 'boss@example.com']);
+    $this->admin = User::factory()->admin()->create(['email' => 'boss@example.com']);
     $this->alice = User::factory()->create(['email' => 'alice@example.com']);
     $this->bob = User::factory()->create(['email' => 'bob@example.com']);
 });
 
 describe('access', function () {
-    it('lets admins in, matching ADMIN_EMAILS case-insensitively', function () {
+    it('lets admins in', function () {
         fakeUsage();
 
         expect($this->admin->isAdmin())->toBeTrue();

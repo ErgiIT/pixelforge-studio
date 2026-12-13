@@ -9,13 +9,13 @@ class ReconcileGenerations extends Command
 {
     protected $signature = 'generations:reconcile';
 
-    protected $description = 'Poll Pixelforge for stale generations and resubmit lost ones';
+    protected $description = 'Poll stale generations, recover lost submissions and resubmit unsent ones';
 
     public function handle(ReconcileGenerationsAction $reconcile): int
     {
         $result = $reconcile->execute();
 
-        $this->info("Polled {$result['polled']}, resubmitted {$result['resubmitted']}.");
+        $this->info("Polled {$result['polled']}, recovered {$result['recovered']}, resubmitted {$result['resubmitted']}.");
 
         return self::SUCCESS;
     }

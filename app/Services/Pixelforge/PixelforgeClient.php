@@ -63,6 +63,19 @@ final class PixelforgeClient
     }
 
     /**
+     * GET /v1/generations: newest first, cursor pagination (limit 1–100).
+     *
+     * @throws ConnectionException
+     */
+    public function listGenerations(?string $cursor = null, int $limit = 100): Response
+    {
+        return $this->request()->get('generations', array_filter([
+            'limit' => $limit,
+            'cursor' => $cursor,
+        ]));
+    }
+
+    /**
      * GET /v1/usage for this API key only, by UTC completion day (max 92 days).
      *
      * @throws ConnectionException

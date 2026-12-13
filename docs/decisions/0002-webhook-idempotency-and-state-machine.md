@@ -43,5 +43,9 @@ The rule we must keep: every succeeded generation is charged exactly once; faile
 - `webhook_events` grows by one row per event. It doubles as an audit log; prune it later if needed.
 - Webhook handling is inline (DB work only), well inside the 10-second limit. If it ever gets slow,
   move step 3 into a queued job and keep step 2 inline.
-- Balance can go slightly negative in a rare case: if Pixelforge's prices rise between our estimate
-  and its acceptance. We still charge the real cost; the next submit is blocked.
+- Balance can go negative in two rare cases. We always charge the real cost, because Pixelforge
+  bills us and the user has the image; available credit is then below zero, so the next submit
+  is refused until they top up.
+  - Slightly: Pixelforge's prices rise between our estimate and its acceptance.
+  - By up to one whole generation: we marked it `submit_failed` (which released its hold), the
+    user spent that credit, and then Pixelforge reports it succeeded after all.

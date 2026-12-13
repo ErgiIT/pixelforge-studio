@@ -27,8 +27,10 @@ Fill in `.env`:
 ```dotenv
 PIXELFORGE_API_KEY=pf_...           # one key per environment
 PIXELFORGE_WEBHOOK_SECRET=whsec_... # the signing secret of that same key
-ADMIN_EMAILS=test@example.com       # comma-separated; these users can open /admin/report
 ```
+
+Admins: `php artisan users:make-admin you@example.com` (the user must register first;
+`--revoke` removes it). The seeded `test@example.com` is already an admin.
 
 Webhooks need a public URL. Run `ngrok http 8000`, then set the **local** key's webhook URL in the
 Pixelforge dashboard to `https://<id>.ngrok.app/webhooks/pixelforge`. Without webhooks the app still
@@ -77,9 +79,18 @@ Longer write-ups: [ADR 0001: money](docs/decisions/0001-money-in-nanodollars.md)
 - **`metadata.generation_id` for the race.** A webhook can arrive before the POST response. The handler
   finds the generation by `provider_id`, or else by our id in metadata, and saves the `provider_id`.
   If we had given up submitting (`submit_failed`) but Pixelforge accepted it, Pixelforge's events win.
-- **Reconcile poller.** Every minute: poll unfinished generations with no news for 60 s (stop on 429),
-  and resubmit ones never sent after 5 minutes (safe thanks to the idempotency key; `ShouldBeUnique`
-  prevents a second job while one is still retrying).
+- **Reconcile poller.** Every minute (overlap lock expires after 5 minutes):
+  - poll unfinished generations with no news for 60 s, 20 per run, stopping on 429. Each polled row
+    goes to the back of the line, so rows Pixelforge never resolves take turns instead of blocking
+    the rest. They are never auto-failed, because Pixelforge may still finish and bill them;
+  - find `submit_failed` generations from the last 24 h that Pixelforge did create, by
+    `metadata.generation_id` in `GET /v1/generations`. Never by resending the POST: if Pixelforge
+    never created it, that would create and bill it now;
+  - resubmit ones never sent after 5 minutes (safe thanks to the idempotency key; `ShouldBeUnique`
+    prevents a second job while one is still retrying).
+  One unreadable Pixelforge object is logged and skipped; it doesn't stop the run.
+- **Admin is a flag, not an email list.** Only `users:make-admin` sets `users.is_admin`. An email
+  allow-list let anyone register (or change their email to) an operator address not yet claimed.
 - **Reserved credit is calculated, not stored:** available = balance − Σ maximum cost of queued and
   processing generations. When a generation finishes or fails, its hold disappears without any extra code.
 - **Admin report by completion day.** Pixelforge bills a generation on the UTC day it completed, so we
@@ -96,9 +107,10 @@ Longer write-ups: [ADR 0001: money](docs/decisions/0001-money-in-nanodollars.md)
 ## Deploying (Laravel Cloud)
 
 1. New app from this repository, with a **Postgres** database, **queue worker on** and **scheduler on**.
-2. Environment: `APP_URL`, `ADMIN_EMAILS`, and the **production** key's `PIXELFORGE_API_KEY` and
+2. Environment: `APP_URL`, and the **production** key's `PIXELFORGE_API_KEY` and
    `PIXELFORGE_WEBHOOK_SECRET`.
 3. Deploy command includes `php artisan migrate --force`.
+   After you register, run `php artisan users:make-admin you@example.com` from Cloud's Commands tab.
 4. In the Pixelforge dashboard, set the production key's webhook URL to
    `https://<app>.laravel.cloud/webhooks/pixelforge` and use "Send test event".
 

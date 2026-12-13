@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Generations\FailGenerationSubmission;
 use App\Enums\CreditTransactionType;
 use App\Enums\GenerationStatus;
 use App\Models\CreditTransaction;
@@ -143,4 +144,23 @@ it('rolls the event back when applying it fails, so the retry is processed', fun
     postWebhook($fixed)->assertNoContent();
 
     expect(CreditTransaction::count())->toBe(1);
+});
+
+it('still charges a submit_failed generation that turns out to have succeeded, even into a negative balance', function () {
+    // We told the user it failed and released its hold; they spent that credit elsewhere.
+    $this->generation->update([
+        'provider_id' => null,
+        'status' => GenerationStatus::Failed,
+        'error_code' => FailGenerationSubmission::ERROR_CODE,
+        'charge_nano' => 0,
+    ]);
+    $this->user->forceFill(['balance_nano' => 100_000_000])->save(); // $0.10 left
+
+    postWebhook(webhookEvent(succeededObject($this->generation, ['id' => 'gen_late'])))->assertNoContent();
+
+    // Pixelforge bills us and the user has the image, so the debt is real: charge the full cost.
+    $user = $this->user->fresh();
+    expect($this->generation->fresh()->status)->toBe(GenerationStatus::Succeeded)
+        ->and($user->balance_nano)->toBe(100_000_000 - 211_350_000)
+        ->and($user->availableBalanceNano())->toBeLessThan(0); // so the next generation is refused until they top up
 });
