@@ -30,7 +30,8 @@ PIXELFORGE_WEBHOOK_SECRET=whsec_... # the signing secret of that same key
 ```
 
 Admins: `php artisan users:make-admin you@example.com` (the user must register first;
-`--revoke` removes it). The seeded `test@example.com` is already an admin.
+`--revoke` removes it). The seeded `test@example.com` is already an admin. It is for local use
+only: never run the seeder in production (the deploy only runs `migrate --force`).
 
 Webhooks need a public URL. Run `ngrok http 8000`, then set the **local** key's webhook URL in the
 Pixelforge dashboard to `https://<id>.ngrok.app/webhooks/pixelforge`. Without webhooks the app still
