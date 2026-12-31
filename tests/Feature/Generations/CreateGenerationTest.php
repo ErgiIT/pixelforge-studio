@@ -64,3 +64,40 @@ it('counts unfinished generations as reserved credit', function () {
     expect($user->fresh()->availableBalanceNano())->toBe(MAX_CHARGE - 1)
         ->and(fn () => createGeneration($user))->toThrow(ValidationException::class);
 });
+
+it('stops a user at their daily limit, but not other users, until the next day', function () {
+    config(['billing.daily_generations_per_user' => 2]);
+    [$user, $other] = User::factory()->count(2)->create(['balance_nano' => 1_000_000_000]);
+    createGeneration($user);
+    createGeneration($user);
+
+    expect(fn () => createGeneration($user))->toThrow(ValidationException::class, 'You can create 2 images a day');
+    createGeneration($other);
+    expect(Generation::count())->toBe(3);
+
+    $this->travel(25)->hours();
+    createGeneration($user);
+    expect(Generation::count())->toBe(4);
+});
+
+it('stops everyone at the total daily limit, even after an account is deleted', function () {
+    config(['billing.daily_generations_total' => 2]);
+    [$first, $second] = User::factory()->count(2)->create(['balance_nano' => 1_000_000_000]);
+    createGeneration($first);
+    createGeneration($first);
+    $first->delete();
+
+    expect(fn () => createGeneration($second))->toThrow(ValidationException::class, 'daily image limit')
+        ->and(Generation::count())->toBe(2);
+});
+
+it('does not count a refused generation towards the daily limit', function () {
+    config(['billing.daily_generations_per_user' => 1]);
+    $user = User::factory()->create(['balance_nano' => 0]);
+    expect(fn () => createGeneration($user))->toThrow(ValidationException::class, 'This could cost');
+
+    $user->forceFill(['balance_nano' => 1_000_000_000])->save();
+    createGeneration($user);
+
+    expect(Generation::count())->toBe(1);
+});

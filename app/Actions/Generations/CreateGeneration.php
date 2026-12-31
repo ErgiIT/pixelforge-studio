@@ -28,7 +28,7 @@ final class CreateGeneration
     /**
      * @param  list<string>  $referenceImages
      *
-     * @throws ValidationException when the user can't afford the maximum cost.
+     * @throws ValidationException when a daily limit is reached or the user can't afford the maximum cost.
      */
     public function execute(
         User $user,
@@ -48,6 +48,7 @@ final class CreateGeneration
         $generation = DB::transaction(function () use ($user, $prompt, $size, $quality, $referenceImages, $estimate): Generation {
             // Lock the user so two quick submits can't both spend the same credit.
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
+            $this->ensureWithinDailyLimits($locked);
             $available = $locked->availableBalanceNano();
 
             if ($available < $estimate->maxChargeNano) {
@@ -75,5 +76,22 @@ final class CreateGeneration
         SubmitGenerationJob::dispatch($generation);
 
         return $generation;
+    }
+
+    private function ensureWithinDailyLimits(User $user): void
+    {
+        $perUser = config('billing.daily_generations_per_user');
+
+        if ($user->generations()->where('created_at', '>=', today())->count() >= $perUser) {
+            throw ValidationException::withMessages([
+                'balance' => "You can create {$perUser} images a day. Please try again tomorrow.",
+            ]);
+        }
+
+        if (Generation::query()->where('created_at', '>=', today())->count() >= config('billing.daily_generations_total')) {
+            throw ValidationException::withMessages([
+                'balance' => 'The studio has reached its daily image limit. Please try again tomorrow.',
+            ]);
+        }
     }
 }

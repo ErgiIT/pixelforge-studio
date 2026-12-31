@@ -33,7 +33,7 @@ The rule we must keep: every succeeded generation is charged exactly once; faile
    else by `metadata.generation_id` (only a row with no `provider_id` yet), and saves `provider_id`.
 7. **Our own `submit_failed` is the one final state Pixelforge may overwrite.** If we gave up
    submitting but Pixelforge had accepted it, its events are the truth and we charge for it.
-8. **Reconcile poller as the safety net.** Every minute: poll unfinished generations with no news for
+8. **Reconcile poller as the safety net.** Hourly (every minute locally): poll unfinished generations with no news for
    60 s (stop on 429), and resubmit ones never sent after 5 minutes (safe because of 1;
    `ShouldBeUnique` stops a second job while one is still retrying).
 
