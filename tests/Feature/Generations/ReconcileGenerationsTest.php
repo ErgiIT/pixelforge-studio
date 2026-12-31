@@ -179,12 +179,12 @@ it('skips a row whose Pixelforge object it cannot read, and still polls the rest
     Queue::assertPushed(SubmitGenerationJob::class, fn ($job) => $job->generation->is($unsent));
 });
 
-it('is scheduled every minute with an overlap lock that expires after 5 minutes, not 24 hours', function () {
+it('is scheduled hourly, so the database can sleep, with an overlap lock that expires after 5 minutes, not 24 hours', function () {
     $event = collect(app(Schedule::class)->events())
         ->first(fn ($event) => str_contains($event->command, 'generations:reconcile'));
 
     // A deploy that kills a run mid-way would otherwise switch the safety net off for a day.
-    expect($event->expression)->toBe('* * * * *')
+    expect($event->expression)->toBe('0 * * * *')
         ->and($event->withoutOverlapping)->toBeTrue()
         ->and($event->expiresAt)->toBe(5);
 });

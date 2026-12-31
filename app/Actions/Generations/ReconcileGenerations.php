@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Safety net for lost webhooks and lost jobs. Runs every minute.
+ * Safety net for lost webhooks and lost jobs. Runs hourly (every minute locally).
  */
 final class ReconcileGenerations
 {
@@ -68,11 +68,11 @@ final class ReconcileGenerations
             try {
                 $response = $this->client->getGeneration($generation->provider_id);
             } catch (ConnectionException) {
-                break; // Pixelforge unreachable: try again next minute.
+                break; // Pixelforge unreachable: try again next run.
             }
 
             if ($response->status() === 429) {
-                break; // Rate limited: stop and try again next minute.
+                break; // Rate limited: stop and try again next run.
             }
 
             if (! $response->successful()) {
@@ -118,7 +118,7 @@ final class ReconcileGenerations
         $oldest = $lost->min('created_at')->copy()->subMinute();
         $recovered = 0;
         // Resume where the last run stopped: the list covers the whole account (up to 500 a day),
-        // so restarting at page 1 every minute would never reach a row deeper than 3 pages.
+        // so restarting at page 1 every run would never reach a row deeper than 3 pages.
         $cursor = Cache::pull(self::LIST_CURSOR_CACHE_KEY);
 
         for ($page = 0; $page < self::MAX_LIST_PAGES && $lost->isNotEmpty(); $page++) {
@@ -162,7 +162,8 @@ final class ReconcileGenerations
             $cursor = $next;
 
             if ($page === self::MAX_LIST_PAGES - 1 && $lost->isNotEmpty()) {
-                Cache::put(self::LIST_CURSOR_CACHE_KEY, $cursor, now()->addMinutes(10));
+                // Must outlive the gap between two scheduled runs.
+                Cache::put(self::LIST_CURSOR_CACHE_KEY, $cursor, now()->addHours(2));
             }
         }
 

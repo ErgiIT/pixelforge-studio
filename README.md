@@ -49,7 +49,8 @@ php artisan test   # Pest; every Pixelforge call is faked, no real API calls
    On 429 or 503 it waits `Retry-After` (plus jitter, growing backoff) and tries again, up to 10 times.
 3. Pixelforge sends webhooks (`processing`, `succeeded`, `failed`). Each goes through
    `ApplyGenerationState`, which charges exactly once when the generation succeeds.
-4. `generations:reconcile` runs every minute as a safety net for lost webhooks and lost jobs.
+4. `generations:reconcile` runs hourly (every minute locally) as a safety net for lost webhooks and
+   lost jobs. Hourly lets the app and the database sleep between runs.
 
 ## Decisions
 
